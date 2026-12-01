@@ -25,6 +25,17 @@ function job(overrides: Partial<FreehireJob> = {}): FreehireJob {
 }
 
 describe("toResult — reshape into the portal-skill contract", () => {
+  test("an empty url falls back to freehire's own posting page", () => {
+    // The API serves url: "" for most postings; /scrape cannot store a result without one.
+    expect(toResult(job({ url: "" })).url).toBe("https://freehire.me/jobs/backend-engineer-acme-ab12cd34");
+    expect(toResult(job({ url: "   " })).url).toBe("https://freehire.me/jobs/backend-engineer-acme-ab12cd34");
+    expect(toDetail(job({ url: "" })).url).toBe("https://freehire.me/jobs/backend-engineer-acme-ab12cd34");
+  });
+
+  test("a real employer url is kept as is", () => {
+    expect(toResult(job()).url).toBe("https://boards.greenhouse.io/acme/jobs/1");
+  });
+
   test("maps public_slug -> id and posted_at -> date", () => {
     const r = toResult(job());
     expect(r.id).toBe("backend-engineer-acme-ab12cd34");

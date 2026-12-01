@@ -202,6 +202,19 @@ export function contractDate(value: string | null | undefined): string | null {
   return m ? m[1] : null
 }
 
+/**
+ * The posting URL for a result. freehire now serves an empty `url` for most
+ * postings (438 of 443 search hits on 2026-12-01) and puts a tracking redirect
+ * in `apply_url` instead, under /api/v1/go/, which its robots.txt disallows.
+ * A result with no URL cannot be stored or deduplicated by /scrape, so fall
+ * back to freehire's own page for the posting, which `detail` already accepts.
+ */
+export function postingUrl(j: Pick<FreehireJob, "url" | "public_slug">): string {
+  const url = (j.url ?? "").trim()
+  if (url) return url
+  return j.public_slug ? `${baseUrl()}/jobs/${j.public_slug}` : ""
+}
+
 export function toResult(j: FreehireJob): JobResult {
   return {
     id: j.public_slug,
@@ -210,7 +223,7 @@ export function toResult(j: FreehireJob): JobResult {
     company_slug: j.company_slug || null,
     location: j.location || null,
     date: contractDate(j.posted_at),
-    url: j.url,
+    url: postingUrl(j),
     work_mode: j.work_mode || null,
     regions: j.regions,
     countries: j.countries,

@@ -89,7 +89,7 @@ bounded server-side (`offset + limit ≤ 10000`).
   "public_slug": "golang-zensar-2bxu6dxm", // -> result.id, and detail's <slug>
   "source": "oracle",
   "external_id": "…",
-  "url": "https://…",                       // the real posting URL (ATS host)
+  "url": "https://…",                       // the real posting URL (ATS host); often "" (see below)
   "title": "GOLANG",
   "company": "Zensar",
   "company_slug": "zensar",
@@ -115,6 +115,12 @@ bounded server-side (`offset + limit ≤ 10000`).
 
 The internal numeric id is deliberately never exposed; `public_slug` is the stable
 identifier.
+
+`url` is empty for most postings (438 of 443 search hits on 2026-12-01). The API then
+carries only `apply_url`, a tracking redirect under `/api/v1/go/`, which freehire's
+`robots.txt` disallows, so the CLI never requests or emits it. `postingUrl`
+(`cli/src/helpers.ts`) falls back to freehire's own page for the posting,
+`<base>/jobs/<public_slug>`, which `detail` accepts as input.
 
 ## `GET /api/v1/jobs/{slug}`
 
