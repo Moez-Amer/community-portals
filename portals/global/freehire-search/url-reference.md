@@ -120,7 +120,10 @@ identifier.
 carries only `apply_url`, a tracking redirect under `/api/v1/go/`, which freehire's
 `robots.txt` disallows, so the CLI never requests or emits it. `postingUrl`
 (`cli/src/helpers.ts`) falls back to freehire's own page for the posting,
-`<base>/jobs/<public_slug>`, which `detail` accepts as input.
+`<web>/jobs/<public_slug>`, which `detail` accepts as input. `<web>` is the web
+origin: the API base URL by default (the hosted service serves both from one
+origin), or `FREEHIRE_WEB_URL` for a self-hosted instance, whose docker-compose
+serves the API on `:8080` and the web frontend on `:8090`.
 
 ## `GET /api/v1/jobs/{slug}`
 
