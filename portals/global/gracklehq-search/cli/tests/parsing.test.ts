@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
 import { readFileSync } from "node:fs"
-import { ageInDays, ageToDate, boardQuery, buildUrl, normalizeId, parseJobs, startsAtWord } from "../src/helpers.ts"
+import { ageInDays, ageToDate, boardQuery, buildUrl, decodeHtmlEntities, normalizeId, parseJobs, startsAtWord } from "../src/helpers.ts"
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "fixtures", name), "utf8")
 const NOW = new Date("2026-11-17T12:00:00Z")
@@ -36,6 +36,10 @@ describe("parseJobs on captured result pages", () => {
     expect(eng.results[0].location).toBe("Remote")
     const p2 = parseJobs(fixture("search-unity-p2.html"), NOW)
     expect(p2.results[0].title).toContain("Développeur")
+  })
+
+  test("decodes one level of escaping per pass", () => {
+    expect(decodeHtmlEntities("&amp;lt;b&amp;gt; &amp;#233;")).toBe("&lt;b&gt; &#233;")
   })
 
   test("a page with no cards parses to an empty list", () => {

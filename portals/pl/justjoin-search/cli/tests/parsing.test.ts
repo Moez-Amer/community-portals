@@ -165,6 +165,11 @@ describe("detail-page shapes", () => {
 })
 
 describe("stripHtml", () => {
+  test("leaves no tag fragment behind from nested markup", () => {
+    expect(stripHtml("<scr<script>ipt>alert(1)</script>")).not.toMatch(/[<>]/)
+    expect(stripHtml("<p>x &lt;3</p>")).toBe("x <3")
+  })
+
   test("turns list items into bullets and decodes entities", () => {
     const out = stripHtml("<p>A&amp;B</p><ul><li>one</li><li>two</li></ul>")
     expect(out).toContain("A&B")

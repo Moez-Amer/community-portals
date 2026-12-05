@@ -320,7 +320,8 @@ export function stripHtml(html: string): string {
     html
       .replace(/<\s*li[^>]*>/gi, "- ")
       .replace(/<\s*(br|\/p|\/li|\/div|\/h[1-6])\s*\/?>/gi, "\n")
-      .replace(/<\/?[^>]+>/g, ""),
+      .replace(/<\/?[^>]+>/g, "")
+      .replace(/[<>]/g, ""),
   )
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
