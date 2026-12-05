@@ -16,7 +16,7 @@ below was verified live on 2026-12-01.
 | Header | `X-API-Key: jobboerse-jobsuche` (fixed public client id of the BA web app, not a personal credential) |
 | User-Agent | `Mozilla/5.0 (compatible; arbeitsagentur-search-cli/1.0)` - accepted |
 | Auth | none |
-| robots.txt | `rest.arbeitsagentur.de/robots.txt` answers 403 (none published). `www.arbeitsagentur.de/robots.txt`: `User-agent: *` / `Disallow:` / `Allow: /`. The CLI never requests `www`. |
+| robots.txt | `rest.arbeitsagentur.de/robots.txt` answered 403 when checked (2026-12-01), so its content, if any, could not be read. `www.arbeitsagentur.de/robots.txt`: `User-agent: *` / `Disallow:` / `Allow: /`. The CLI never requests `www`. |
 
 ## Search
 
@@ -88,7 +88,9 @@ Posting fields used:
 GET /jobboerse/jobsuche-service/pc/v4/jobdetails/<base64(referenznummer)>
 ```
 
-Standard base64 of the reference number (`10001-1003552327-S` → `MTAwMDEtMTAwMzU1MjMyNy1T`).
+Standard base64 of the reference number (`10001-1003552327-S` → `MTAwMDEtMTAwMzU1MjMyNy1T`),
+percent-encoded as one path segment: base64 can contain `+`, `/` and `=`, and a raw `/`
+would split the path (the CLI uses `encodeURIComponent`).
 v2/v3/v5/v6 detail paths answer 403. Unknown or expired reference → 404.
 
 Same fields as search, plus:
@@ -103,5 +105,5 @@ For partner-board postings (`externeURL` set) the description is a short excerpt
 
 ## Public page
 
-`https://www.arbeitsagentur.de/jobsuche/jobdetail/<referenznummer>` - used for
+`https://www.arbeitsagentur.de/jobsuche/jobdetail/<referenznummer>` (percent-encoded) - used for
 the `url` field and accepted as `detail` input; the CLI never fetches it.

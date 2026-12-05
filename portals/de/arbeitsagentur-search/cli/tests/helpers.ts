@@ -36,8 +36,16 @@ export function parseJSON<T = unknown>(result: CLIResult): T {
   }
 }
 
-/** A canned answer for one API path: a fixture file name, an inline body, or a status. */
-export type Canned = { file: string } | { json: unknown } | { status: number; headers?: Record<string, string> }
+/**
+ * A canned answer for one API path: a fixture file name, an inline body, a
+ * body per `page` query value (1-indexed; past the end the last one repeats),
+ * or a status.
+ */
+export type Canned =
+  | { file: string }
+  | { json: unknown }
+  | { pages: unknown[] }
+  | { status: number; headers?: Record<string, string> }
 
 /**
  * Run the real CLI in a child process against canned responses. A preload
@@ -50,42 +58,49 @@ export async function runWithApi(
   routes: Record<string, Canned>,
 ): Promise<{ result: CLIResult; requests: URL[] }> {
   const requests: URL[] = []
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(request) {
-      const url = new URL(request.url)
-      requests.push(new URL(`https://rest.arbeitsagentur.de${url.pathname}${url.search}`))
-      const canned = Object.prototype.hasOwnProperty.call(routes, url.pathname) ? routes[url.pathname] : undefined
-      if (!canned) return new Response("unexpected path", { status: 418 })
-      if ("file" in canned) {
-        return new Response(Bun.file(join(FIXTURES, canned.file)), { headers: { "Content-Type": "application/json" } })
-      }
-      if ("json" in canned) return Response.json(canned.json)
-      return new Response("", { status: canned.status, headers: canned.headers })
-    },
-  })
-  const dir = mkdtempSync(join(tmpdir(), "arbeitsagentur-cli-"))
-  const preload = join(dir, "fetch.ts")
-  writeFileSync(
-    preload,
-    `
-    const originalFetch = globalThis.fetch;
-    const allowed = new Set(${JSON.stringify(Object.keys(routes))});
-    globalThis.fetch = (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
-      if (url.origin !== "https://rest.arbeitsagentur.de" || !allowed.has(url.pathname)) {
-        throw new Error("Unexpected request in test: " + url.href);
-      }
-      return originalFetch(${JSON.stringify(server.url.origin)} + url.pathname + url.search, init);
-    };
-  `,
-  )
+  let server: ReturnType<typeof Bun.serve> | undefined
+  let dir: string | undefined
   try {
+    server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const url = new URL(request.url)
+        requests.push(new URL(`https://rest.arbeitsagentur.de${url.pathname}${url.search}`))
+        const canned = Object.prototype.hasOwnProperty.call(routes, url.pathname) ? routes[url.pathname] : undefined
+        if (!canned) return new Response("unexpected path", { status: 418 })
+        if ("file" in canned) {
+          return new Response(Bun.file(join(FIXTURES, canned.file)), { headers: { "Content-Type": "application/json" } })
+        }
+        if ("json" in canned) return Response.json(canned.json)
+        if ("pages" in canned) {
+          const page = Math.max(1, Number(url.searchParams.get("page")) || 1)
+          return Response.json(canned.pages[Math.min(page, canned.pages.length) - 1])
+        }
+        return new Response("", { status: canned.status, headers: canned.headers })
+      },
+    })
+    dir = mkdtempSync(join(tmpdir(), "arbeitsagentur-cli-"))
+    const preload = join(dir, "fetch.ts")
+    writeFileSync(
+      preload,
+      `
+      const originalFetch = globalThis.fetch;
+      const allowed = new Set(${JSON.stringify(Object.keys(routes))});
+      globalThis.fetch = (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.origin !== "https://rest.arbeitsagentur.de" || !allowed.has(url.pathname)) {
+          throw new Error("Unexpected request in test: " + url.href);
+        }
+        return originalFetch(${JSON.stringify(server.url.origin)} + url.pathname + url.search, init);
+      };
+    `,
+    )
     return { result: await runCLI(args, preload), requests }
   } finally {
-    server.stop(true)
-    rmSync(dir, { recursive: true, force: true })
+    // Cleanup runs on every path, also when creating the temp dir or preload failed.
+    server?.stop(true)
+    if (dir) rmSync(dir, { recursive: true, force: true })
   }
 }
 

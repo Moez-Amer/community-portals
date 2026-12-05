@@ -74,5 +74,15 @@ describe("argument validation", () => {
     expect(none.stdout).toContain("USAGE")
     const help = await runCLI(["search", "--help"])
     expect(help.exitCode).toBe(0)
+    for (const args of [["--help"], ["-h"]]) {
+      const bare = await runCLI(args)
+      expect(bare.exitCode).toBe(0)
+      expect(bare.stdout).toContain("USAGE")
+    }
+  })
+
+  test("a flag given twice is an error, not a silent overwrite", async () => {
+    await expectError(["search", "-q", "Koch", "--type", "job", "--type", "apprenticeship"], "DUPLICATE_FLAG")
+    await expectError(["search", "-q", "Koch", "--query", "Bäcker"], "DUPLICATE_FLAG")
   })
 })

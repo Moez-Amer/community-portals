@@ -5,7 +5,15 @@ const search = (args: string[], file = "search-hamburg.json") =>
   runWithApi(["search", ...args], { [SEARCH_PATH]: { file } })
 
 interface SearchOut {
-  meta: { count: number; page: number; pageSize: number; total: number | null; fetchedBeforeAgeFilter?: number }
+  meta: {
+    count: number
+    page: number
+    pageSize: number
+    total: number | null
+    fetchedBeforeAgeFilter?: number
+    undatedDropped?: number
+    exhaustive?: boolean
+  }
   results: Array<Record<string, unknown>>
 }
 
@@ -92,6 +100,59 @@ describe("search against a captured response", () => {
     }
   })
 
+  test("the table never cuts a reference number, so it can be passed to detail", async () => {
+    const table = (await search(["-q", "Data Engineer", "--format", "table"])).result
+    expect(table.stdout).toContain("12951-42498840-1da2-4bfa--S ")
+  })
+
+  test("--jobage on an exact API bucket is one request with the BA's own total", async () => {
+    const { result, requests } = await search(["-q", "Data Engineer", "--jobage", "7"])
+    const out = parseJSON<SearchOut>(result)
+    expect(requests).toHaveLength(1)
+    expect(out.meta).toEqual({ count: 4, page: 1, pageSize: 25, total: 94 })
+  })
+
+  test("--jobage between buckets reads on until the page is full, drops undated postings", async () => {
+    // 3 API pages: 10 fresh + 15 old, 10 fresh + 14 old + 1 undated, 3 fresh + 2 old (last page).
+    const pages = [
+      apiPage([...fresh(10, "a"), ...old(15, "a")], 55),
+      apiPage([...fresh(10, "b"), ...old(14, "b"), posting("b-undated", null)], 55),
+      apiPage([...fresh(3, "c"), ...old(2, "c")], 55),
+    ]
+    const { result, requests } = await runWithApi(["search", "-q", "Koch", "--jobage", "3"], { [SEARCH_PATH]: { pages } })
+    const out = parseJSON<SearchOut>(result)
+    expect(requests.map((r) => r.searchParams.get("page"))).toEqual(["1", "2", "3"])
+    expect(requests.every((r) => r.searchParams.get("veroeffentlichtseit") === "7")).toBe(true)
+    expect(out.meta).toEqual({
+      count: 23, page: 1, pageSize: 25, total: 23,
+      fetchedBeforeAgeFilter: 55, undatedDropped: 1, exhaustive: true,
+    })
+    expect(out.results.some((j) => j.id === "b-undated")).toBe(false)
+  })
+
+  test("--jobage stops after MAX_SCAN_PAGES and leaves total unknown", async () => {
+    const { result, requests } = await runWithApi(["search", "-q", "Koch", "--jobage", "60"], {
+      [SEARCH_PATH]: { pages: [apiPage([...fresh(2, "x"), ...old(23, "x", 90)], 5000)] },
+    })
+    const out = parseJSON<SearchOut>(result)
+    expect(requests).toHaveLength(4)
+    expect(requests[0].searchParams.get("veroeffentlichtseit")).toBeNull()
+    expect(out.meta.total).toBeNull()
+    expect(out.meta.exhaustive).toBe(false)
+    expect(out.meta.fetchedBeforeAgeFilter).toBe(100)
+  })
+
+  test("--jobage --page 2 counts trimmed pages", async () => {
+    const pages = [apiPage(fresh(25, "p1"), 75), apiPage(fresh(25, "p2"), 75), apiPage(fresh(25, "p3"), 75)]
+    const { result, requests } = await runWithApi(["search", "-q", "Koch", "--jobage", "3", "--page", "2"], {
+      [SEARCH_PATH]: { pages },
+    })
+    const out = parseJSON<SearchOut>(result)
+    expect(requests).toHaveLength(2)
+    expect(out.results[0].id).toBe("p2-0")
+    expect(out.meta.total).toBeNull()
+  })
+
   test("an unrecognised location is an error, not an empty result", async () => {
     const { result } = await runWithApi(["search", "-q", "Koch", "-l", "Xyzqwv"], {
       [SEARCH_PATH]: { json: { maxErgebnisse: 0, page: 1, size: 25, woOutput: { suchmodus: "UNGUELTIG" } } },
@@ -115,3 +176,21 @@ describe("search against a captured response", () => {
     expect(out.results[0]).toMatchObject({ id: "10001-1-S", title: "Koch (m/w/d)", company: null, location: null, date: null })
   })
 })
+
+function isoDaysAgo(days: number): string {
+  const d = new Date()
+  d.setUTCDate(d.getUTCDate() - days)
+  return d.toISOString().slice(0, 10)
+}
+
+function posting(id: string, date: string | null) {
+  return {
+    referenznummer: id,
+    stellenangebotsTitel: `Koch ${id}`,
+    ...(date ? { veroeffentlichungszeitraum: { von: date } } : {}),
+  }
+}
+
+const fresh = (n: number, tag: string) => Array.from({ length: n }, (_, i) => posting(`${tag}-${i}`, isoDaysAgo(1)))
+const old = (n: number, tag: string, days = 6) => Array.from({ length: n }, (_, i) => posting(`${tag}-old-${i}`, isoDaysAgo(days)))
+const apiPage = (ergebnisliste: unknown[], maxErgebnisse: number) => ({ maxErgebnisse, ergebnisliste })

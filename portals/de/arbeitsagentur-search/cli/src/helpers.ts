@@ -135,9 +135,12 @@ function isHiddenTag(attrs: string): boolean {
 
 /**
  * Drop markup a browser never renders - comments, <script>/<style>/<template>
- * blocks, and elements marked hidden. BA descriptions are Markdown, but
- * employers paste HTML into them, and Markdown renderers pass inline HTML
- * through: a hidden span would reach the model as plain words.
+ * blocks, and elements with a `hidden` attribute or an inline
+ * `display:none` / `visibility:hidden` / `mso-hide:all` style. BA descriptions
+ * are Markdown, but employers paste HTML into them, and Markdown renderers
+ * pass inline HTML through: a hidden span would reach the model as plain words.
+ * Not detected, so kept: text hidden by a class, an external stylesheet,
+ * off-screen positioning, zero size or any other inline style.
  */
 export function visibleHtml(html: string): string {
   const src = html
@@ -307,6 +310,9 @@ export interface JobDetail extends JobResult {
 
 type Raw = Record<string, unknown>
 
+/** Own keys only: a lookup table must not answer "constructor" or "toString". */
+const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
+
 function str(v: unknown): string | null {
   return typeof v === "string" && v.trim() ? v.trim() : null
 }
@@ -379,7 +385,7 @@ export function mapResult(e: Raw): JobResult | null {
     firstPublished: str(e.datumErsteVeroeffentlichung),
     startDate: str(obj(e.eintrittszeitraum)?.von),
     workTime: workTime(e),
-    contract: contract ? (CONTRACT[contract] ?? null) : null,
+    contract: contract && own(CONTRACT, contract) ? CONTRACT[contract] : null,
     salaryMin: num(e.gehaltsspanneVon),
     salaryMax: num(e.gehaltsspanneBis),
     remotePossible: bool(e.homeofficemoeglich),

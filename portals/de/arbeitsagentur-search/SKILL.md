@@ -65,7 +65,7 @@ Needs `--query` and/or `--location`.
 | `--query`, `-q <text>` | Keywords: job title or skill, e.g. `Pflegefachkraft`, `"Data Engineer"` |
 | `--location`, `-l <text>` | German city or postcode, e.g. `Hamburg`, `80331`. An unknown place exits 1 with `LOCATION_NOT_FOUND` |
 | `--radius`, `-r <km>` | Radius around the location, 0-200 (BA default 25) |
-| `--jobage <days>` | Posted within N days. The BA only filters by 0/1/7/14/28 days; the CLI requests the next bucket up and trims the rest by date |
+| `--jobage <days>` | Posted within N days; postings without a date are left out. The BA itself only filters by 0/1/7/14/28 days: for those values it is one request and `total` is the BA's. Any other value is trimmed by date in the CLI (past 28 days the BA filters nothing at all), which reads up to 4 API pages (100 postings) to fill the page; `--page` then counts trimmed pages, and `total` is `null` unless every API page was read |
 | `--worktime <kind>` | `full`, `part`, `shift`, `minijob` |
 | `--type <kind>` | `job`, `apprenticeship`, `internship`, `self-employed` |
 | `--no-temp-agency` | Exclude temporary staffing agencies (Zeitarbeit) |
@@ -115,7 +115,7 @@ bun run .agents/skills/arbeitsagentur-search/cli/src/cli.ts detail 10001-1003552
 
 | Format | Use |
 |--------|-----|
-| `json` | `{ "meta": { count, page, pageSize, total }, "results": [...] }`. Each result has `id`, `title`, `company`, `location`, `date`, `url`, plus `firstPublished`, `startDate`, `workTime`, `contract`, `salaryMin`, `salaryMax`, `remotePossible`, `offerType`, `externalUrl`. Missing values are `null`. `total` is the BA's hit count for the whole query |
+| `json` | `{ "meta": { count, page, pageSize, total }, "results": [...] }`. Each result has `id`, `title`, `company`, `location`, `date`, `url`, plus `firstPublished`, `startDate`, `workTime`, `contract`, `salaryMin`, `salaryMax`, `remotePossible`, `offerType`, `externalUrl`. Missing values are `null`. `total` is the BA's hit count for the whole query, or `null` when the CLI trimmed by `--jobage` and did not read every page. A trimmed search adds `fetchedBeforeAgeFilter` (postings read from the API), `undatedDropped` (left out for having no date) and `exhaustive` (`true` when every API page was read, so `total` is exact) |
 | `table` | One line per posting: id, title, company, location, date |
 | `plain` | A few lines per posting, with salary, contract and partner link where present |
 

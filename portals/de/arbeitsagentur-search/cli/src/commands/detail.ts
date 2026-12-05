@@ -33,21 +33,22 @@ export async function runDetail(opts: DetailOpts): Promise<number> {
         job.title,
         `${job.company || "—"} · ${job.location || "—"}`,
         "",
-        job.workTime ? `Working time: ${job.workTime}` : "",
-        job.contract ? `Contract: ${job.contract}` : "",
-        formatSalary(job) ? `Salary (as stated by the employer): ${formatSalary(job)}` : "",
-        job.startDate ? `Start: ${job.startDate}` : "",
-        job.remotePossible ? "Remote work possible" : "",
-        job.temporaryAgency ? "Temporary staffing agency (Arbeitnehmerüberlassung)" : "",
-        job.date ? `Published: ${job.date}` : "",
+        job.workTime ? `Working time: ${job.workTime}` : null,
+        job.contract ? `Contract: ${job.contract}` : null,
+        formatSalary(job) ? `Salary (as stated by the employer): ${formatSalary(job)}` : null,
+        job.startDate ? `Start: ${job.startDate}` : null,
+        job.remotePossible ? "Remote work possible" : null,
+        job.temporaryAgency ? "Temporary staffing agency (Arbeitnehmerüberlassung)" : null,
+        job.date ? `Published: ${job.date}` : null,
         job.externalUrl
           ? `Partner board: ${job.partner || "external"} - the full posting is at ${job.externalUrl} (not fetched by this CLI)`
-          : "",
+          : null,
         "",
         job.description || "(no description)",
         "",
         `URL: ${job.url}`,
-      ].filter((l) => l !== "")
+        // Missing fields are null; the "" separators are kept on purpose.
+      ].filter((l): l is string => l !== null)
       process.stdout.write(lines.join("\n") + "\n")
     } else {
       process.stdout.write(JSON.stringify(job, null, 2) + "\n")

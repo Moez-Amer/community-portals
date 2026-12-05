@@ -35,16 +35,17 @@ Written to stderr as `{"error": "...", "code": "..."}`, exit code 1:
 
 | Code | When |
 |------|------|
-| `BAD_ARG`, `UNKNOWN_FLAG`, `BAD_CMD`, `NO_QUERY`, `NO_ID`, `BAD_ID` | Invalid invocation (no request made) |
+| `BAD_ARG`, `UNKNOWN_FLAG`, `DUPLICATE_FLAG`, `BAD_CMD`, `NO_QUERY`, `NO_ID`, `BAD_ID` | Invalid invocation (no request made) |
 | `LOCATION_NOT_FOUND` | The BA did not recognise `--location` |
 | `NOT_FOUND` | Detail: reference unknown or posting expired |
 | `SEARCH_FAILED`, `DETAIL_FAILED` | Network error, non-2xx after retries, or a redirect (never followed) |
+| `INTERNAL_ERROR` | Unexpected error in the CLI itself (a bug - please report it) |
 
 ## Behaviour
 
 - Backoff with jitter on 429/5xx (500 ms doubling to 8 s, six retries), 15 s timeout per request.
 - Requests only `https://rest.arbeitsagentur.de`; redirects are reported, not followed.
-- Hidden markup in descriptions (comments, scripts, `hidden`/`display:none` elements) and invisible Unicode characters are removed before output.
+- Hidden markup in descriptions is removed before output: comments, `<script>`/`<style>`/`<template>` blocks, and elements with a `hidden` attribute or an inline `display:none`, `visibility:hidden` or `mso-hide:all` style. Invisible Unicode characters are removed too. Text hidden any other way (a CSS class, an external stylesheet, off-screen positioning, zero size or other inline styles) is not detected and stays in the output.
 
 ## Tests
 

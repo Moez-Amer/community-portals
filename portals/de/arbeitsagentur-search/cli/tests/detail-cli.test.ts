@@ -30,6 +30,11 @@ describe("detail against captured responses", () => {
     expect(result.stdout).toContain("Contract: permanent")
     expect(result.stdout).toContain("Salary (as stated by the employer): 65.000 € - 88.000 €")
     expect(result.stdout).toContain(`URL: https://www.arbeitsagentur.de/jobsuche/jobdetail/${PTA}`)
+    // Blank lines separate header, facts, description and URL.
+    const lines = result.stdout.split("\n")
+    expect(lines[2]).toBe("")
+    expect(lines[lines.length - 2]).toBe("")
+    expect(lines[lines.length - 1]).toStartWith("URL: ")
   })
 
   test("a partner-board posting names the partner link and never fetches it", async () => {

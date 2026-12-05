@@ -54,24 +54,34 @@ export function cutoffDate(today: Date, days: number): string {
 /**
  * Keep postings published within `days` of `today`. The API only filters by
  * 0/1/7/14/28-day buckets, so this trims a rounded-up bucket to the exact age.
- * A posting without a date is kept: dropping it would hide a live job.
+ * A posting without a date cannot be shown to fall inside the window, so it
+ * is dropped; runSearch reports how many in `meta.undatedDropped`.
  */
 export function filterByAge<T extends { date: string | null }>(jobs: T[], days: number, today: Date): T[] {
   const cutoff = cutoffDate(today, days)
-  return jobs.filter((j) => j.date === null || j.date >= cutoff)
+  return jobs.filter((j) => j.date !== null && j.date >= cutoff)
 }
+
+/**
+ * Most API pages read for one trimmed --jobage page (4 x 25 = 100 postings).
+ * Trimming can thin a page out, so the CLI reads on until the requested page
+ * is full - but never more than this, to stay low-volume.
+ */
+export const MAX_SCAN_PAGES = 4
 
 function renderTable(jobs: JobResult[]): string {
   if (jobs.length === 0) return "No results."
+  const idWidth = Math.max(2, ...jobs.map((j) => j.id.length))
   const rows = jobs.map((j) => {
-    const id = j.id.slice(0, 26).padEnd(26)
+    // Never cut the id: a shortened reference number cannot be passed to `detail`.
+    const id = j.id.padEnd(idWidth)
     const title = j.title.slice(0, 40).padEnd(40)
     const company = (j.company || "—").slice(0, 26).padEnd(26)
     const loc = (j.location || "—").slice(0, 22).padEnd(22)
     return `${id} ${title} ${company} ${loc} ${j.date || "—"}`
   })
   const header =
-    "ID".padEnd(26) + " " + "TITLE".padEnd(40) + " " + "COMPANY".padEnd(26) + " " + "LOCATION".padEnd(22) + " DATE"
+    "ID".padEnd(idWidth) + " " + "TITLE".padEnd(40) + " " + "COMPANY".padEnd(26) + " " + "LOCATION".padEnd(22) + " DATE"
   return [header, "-".repeat(header.length), ...rows].join("\n")
 }
 
@@ -95,29 +105,76 @@ function renderPlain(jobs: JobResult[]): string {
     .join("\n\n")
 }
 
+interface Fetched {
+  jobs: JobResult[]
+  /** The BA's hit count; null when trimming makes it a wrong count of what is shown. */
+  total: number | null
+  ageMeta?: { fetchedBeforeAgeFilter: number; undatedDropped: number; exhaustive: boolean }
+}
+
+/** One API page; null after an error has been written. */
+async function fetchPage(opts: SearchOpts, page: number): Promise<Record<string, unknown> | null> {
+  const data = (await apiFetch(buildUrl({ ...opts, page }))) as Record<string, unknown> | null
+  if (data === null || typeof data !== "object") {
+    writeError("search endpoint returned no data", "SEARCH_FAILED")
+    return null
+  }
+  // An unknown place is not an empty result: the API flags it and returns 0
+  // hits, which would read as "no jobs here".
+  const wo = data.woOutput as Record<string, unknown> | undefined
+  if (opts.location && wo?.suchmodus === "UNGUELTIG") {
+    writeError(
+      `the Bundesagentur did not recognise the location "${opts.location}" - use a German city or postcode, e.g. "Hamburg" or "20095"`,
+      "LOCATION_NOT_FOUND",
+    )
+    return null
+  }
+  return data
+}
+
+/**
+ * Without --jobage, or when it is exactly an API bucket, the API filters by
+ * itself: one request, the BA's total holds. Otherwise the CLI trims by date
+ * and pages through the API results itself: `--page` then counts trimmed
+ * pages, and `total` is only known once every API page has been read.
+ */
+async function fetchJobs(opts: SearchOpts): Promise<Fetched | null> {
+  const trims = opts.jobage !== undefined && jobageBucket(opts.jobage) !== opts.jobage
+  if (!trims) {
+    const data = await fetchPage(opts, opts.page)
+    if (!data) return null
+    return { jobs: mapResults(data.ergebnisliste), total: typeof data.maxErgebnisse === "number" ? data.maxErgebnisse : null }
+  }
+  const today = opts.today ?? new Date()
+  const want = opts.page * PAGE_SIZE
+  const matches: JobResult[] = []
+  let fetched = 0, undated = 0, exhaustive = false
+  for (let apiPage = 1; apiPage <= MAX_SCAN_PAGES && matches.length < want; apiPage++) {
+    const data = await fetchPage(opts, apiPage)
+    if (!data) return null
+    const raw = mapResults(data.ergebnisliste)
+    const listed = Array.isArray(data.ergebnisliste) ? data.ergebnisliste.length : 0
+    fetched += raw.length
+    undated += raw.filter((j) => j.date === null).length
+    matches.push(...filterByAge(raw, opts.jobage!, today))
+    const max = typeof data.maxErgebnisse === "number" ? data.maxErgebnisse : null
+    if (listed < PAGE_SIZE || (max !== null && apiPage * PAGE_SIZE >= max)) {
+      exhaustive = true
+      break
+    }
+  }
+  return {
+    jobs: matches.slice(want - PAGE_SIZE, want),
+    total: exhaustive ? matches.length : null,
+    ageMeta: { fetchedBeforeAgeFilter: fetched, undatedDropped: undated, exhaustive },
+  }
+}
+
 export async function runSearch(opts: SearchOpts): Promise<number> {
   try {
-    const data = (await apiFetch(buildUrl(opts))) as Record<string, unknown> | null
-    if (data === null || typeof data !== "object") {
-      writeError("search endpoint returned no data", "SEARCH_FAILED")
-      return 1
-    }
-    // An unknown place is not an empty result: the API flags it and returns 0
-    // hits, which would read as "no jobs here".
-    const wo = data.woOutput as Record<string, unknown> | undefined
-    if (opts.location && wo?.suchmodus === "UNGUELTIG") {
-      writeError(
-        `the Bundesagentur did not recognise the location "${opts.location}" - use a German city or postcode, e.g. "Hamburg" or "20095"`,
-        "LOCATION_NOT_FOUND",
-      )
-      return 1
-    }
-
-    let jobs = mapResults(data.ergebnisliste)
-    const fetched = jobs.length
-    // The API only knows 1/7/14/28-day windows; trim to the exact age asked for.
-    if (opts.jobage !== undefined) jobs = filterByAge(jobs, opts.jobage, opts.today ?? new Date())
-    jobs = stripInvisible(jobs)
+    const res = await fetchJobs(opts)
+    if (!res) return 1
+    let jobs = stripInvisible(res.jobs)
     if (opts.limit !== undefined) jobs = jobs.slice(0, opts.limit)
 
     if (opts.format === "table") {
@@ -125,7 +182,6 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
     } else if (opts.format === "plain") {
       process.stdout.write((jobs.length ? renderPlain(jobs) : "No results.") + "\n")
     } else {
-      const total = typeof data.maxErgebnisse === "number" ? data.maxErgebnisse : null
       process.stdout.write(
         JSON.stringify(
           {
@@ -133,8 +189,8 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
               count: jobs.length,
               page: opts.page,
               pageSize: PAGE_SIZE,
-              total,
-              ...(opts.jobage !== undefined ? { fetchedBeforeAgeFilter: fetched } : {}),
+              total: res.total,
+              ...(res.ageMeta ?? {}),
             },
             results: jobs,
           },

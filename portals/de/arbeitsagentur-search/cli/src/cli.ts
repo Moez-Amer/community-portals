@@ -30,15 +30,18 @@ const KNOWN_FLAGS: Record<string, Set<string>> = {
 interface Flags {
   _: string[]
   values: Map<string, string | true>
+  /** Flags given more than once; a second value would silently replace the first. */
+  repeated: Set<string>
 }
 
 function parseFlags(argv: string[]): Flags {
-  const flags: Flags = { _: [], values: new Map() }
+  const flags: Flags = { _: [], values: new Map(), repeated: new Set() }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a.startsWith("-") && a !== "-") {
       const bare = a.replace(/^-+/, "")
       const key = own(ALIASES, bare) ? ALIASES[bare] : bare
+      if (flags.values.has(key)) flags.repeated.add(key)
       const next = argv[i + 1]
       // A negative number ("--jobage -1") is a value to reject with a clear message, not a flag.
       const nextIsValue = next !== undefined && (!next.startsWith("-") || /^-\d/.test(next))
@@ -65,7 +68,10 @@ SEARCH FLAGS
   --query, -q <text>       Keywords (job title, skill). "double quotes" = exact phrase.
   --location, -l <text>    German city or postcode, e.g. "Hamburg", "80331".
   --radius, -r <km>        Radius around --location, 0-200. API default: 25.
-  --jobage <days>          Posted within N days (whole number >= 0).
+  --jobage <days>          Posted within N days (whole number >= 0). Postings
+                           without a date are left out. 0/1/7/14/28 are filtered
+                           by the API; other values are trimmed by the CLI, which
+                           then reads up to 4 API pages (100 postings) per page.
   --worktime <kind>        full | part | shift | minijob
   --type <kind>            job | apprenticeship | internship | self-employed
   --no-temp-agency         Exclude temporary staffing agencies (Zeitarbeit).
@@ -108,9 +114,14 @@ async function main(): Promise<number> {
   const flags = parseFlags(process.argv.slice(2))
   const cmd = flags._[0]
 
-  if (!cmd || flags.values.has("help") || flags.values.has("h")) {
+  // Help that was asked for is a success; a bare call with nothing to do is not.
+  if (flags.values.has("help") || flags.values.has("h")) {
     process.stdout.write(HELP)
-    return cmd ? 0 : 1
+    return 0
+  }
+  if (!cmd) {
+    process.stdout.write(HELP)
+    return 1
   }
 
   if (!own(KNOWN_FLAGS, cmd)) return bad(`Unknown command "${cmd}"`, "BAD_CMD")
@@ -124,6 +135,11 @@ async function main(): Promise<number> {
         "UNKNOWN_FLAG",
       )
     }
+  }
+
+  const [repeated] = flags.repeated
+  if (repeated) {
+    return bad(`--${repeated} was given more than once - pass each flag once, so no filter is silently replaced`, "DUPLICATE_FLAG")
   }
 
   const fmtRaw = flags.values.get("format")

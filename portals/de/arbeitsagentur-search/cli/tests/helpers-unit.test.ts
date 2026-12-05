@@ -6,6 +6,7 @@ import {
   detailUrl,
   formatLocation,
   jobageBucket,
+  mapResult,
   normalizeRef,
   stripInvisible,
 } from "../src/helpers"
@@ -110,11 +111,21 @@ describe("posting age", () => {
     expect([0, 1, 2, 7, 8, 14, 15, 28, 29].map(jobageBucket)).toEqual([0, 1, 7, 7, 14, 14, 28, 28, null])
   })
 
-  test("client-side trim keeps the exact window and undated postings", () => {
+  test("client-side trim keeps the exact window and drops undated postings", () => {
     const today = new Date("2026-12-01T10:00:00Z")
     expect(cutoffDate(today, 3)).toBe("2026-11-28")
     const jobs = [{ date: "2026-12-01" }, { date: "2026-11-28" }, { date: "2026-11-27" }, { date: null }]
-    expect(filterByAge(jobs, 3, today)).toEqual([{ date: "2026-12-01" }, { date: "2026-11-28" }, { date: null }])
+    expect(filterByAge(jobs, 3, today)).toEqual([{ date: "2026-12-01" }, { date: "2026-11-28" }])
+  })
+})
+
+describe("contract type", () => {
+  test("only the two mapped values pass, inherited names do not", () => {
+    const base = { referenznummer: "10001-1-S", stellenangebotsTitel: "Koch" }
+    expect(mapResult({ ...base, vertragsdauer: "UNBEFRISTET" })?.contract).toBe("permanent")
+    for (const v of ["constructor", "toString", "__proto__", "SONSTIGES"]) {
+      expect(mapResult({ ...base, vertragsdauer: v })?.contract).toBeNull()
+    }
   })
 })
 
