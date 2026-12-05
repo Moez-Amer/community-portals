@@ -30,7 +30,7 @@ export class AdapterError extends Error {
 const MAX_RETRIES = 3
 const INITIAL_RETRY_DELAY_MS = 500
 const REQUEST_TIMEOUT_MS = 20_000
-const MAX_RETRY_AFTER_MS = 30_000
+const MAX_RETRY_AFTER_MS = 10_000
 
 /**
  * `Retry-After` in milliseconds, as seconds or an HTTP date, or null when the
@@ -48,6 +48,28 @@ export function retryAfterMs(header: string | null, now = Date.now()): number | 
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * Characters a reader of the posting never sees but a model reading this
+ * output does: C0/C1 controls other than tab, newline and carriage return, the
+ * soft hyphen, bidi marks/embeddings/overrides/isolates, zero-width characters
+ * and invisible operators, the BOM, variation selectors, and Unicode tag
+ * characters (U+E0000-E007F), which can spell out a whole hidden instruction.
+ * Listing text is third-party data, and these arrive raw in a portal's JSON or
+ * markup as easily as through a numeric entity.
+ */
+const INVISIBLE_CHARS =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F­؜᠎​-‏‪-‮⁠-⁯︀-️﻿\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu
+
+/** Strip INVISIBLE_CHARS from every string in a result, recursively: the CLI's output boundary. */
+export function stripInvisible<T>(value: T): T {
+  if (typeof value === "string") return value.replace(INVISIBLE_CHARS, "") as T
+  if (Array.isArray(value)) return value.map(stripInvisible) as T
+  if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stripInvisible(v)])) as T
+  }
+  return value
 }
 
 export function asRecord(value: unknown): Record<string, unknown> {
@@ -127,27 +149,25 @@ export async function callTool<T>(name: string, args: Record<string, unknown> = 
     method: "tools/call",
     params: { name, arguments: args },
   })
+  // Fail fast rather than retry: one unreachable source must not stall a
+  // multi-portal `/scrape` run.
+  const unreachable = (error: unknown): never => {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new AdapterError(`Could not reach Into Design Systems MCP (${detail})`, "MCP_NETWORK_ERROR")
+  }
   let delay = INITIAL_RETRY_DELAY_MS
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
-    let response: Response
-    try {
-      response = await fetch(MCP_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream",
-          "User-Agent": USER_AGENT,
-        },
-        body: requestBody,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      })
-    } catch (error) {
-      // Fail fast rather than retry: one unreachable source must not stall a
-      // multi-portal `/scrape` run.
-      const detail = error instanceof Error ? error.message : String(error)
-      throw new AdapterError(`Could not reach Into Design Systems MCP (${detail})`, "MCP_NETWORK_ERROR")
-    }
+    const response = await fetch(MCP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "User-Agent": USER_AGENT,
+      },
+      body: requestBody,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }).catch(unreachable)
 
     if (response.status === 429 || response.status >= 500) {
       if (attempt === MAX_RETRIES) {
@@ -163,11 +183,11 @@ export async function callTool<T>(name: string, args: Record<string, unknown> = 
       continue
     }
 
-    const body = await response.text()
+    const body = await response.text().catch(unreachable)
     if (!response.ok) {
       throw new AdapterError(`MCP HTTP ${response.status}: ${body.slice(0, 240)}`, "MCP_HTTP_ERROR")
     }
-    return parseMcpResponse(body, response.headers.get("content-type") ?? "") as T
+    return stripInvisible(parseMcpResponse(body, response.headers.get("content-type") ?? "")) as T
   }
 
   throw new AdapterError("MCP request failed after retries", "MCP_HTTP_ERROR")
@@ -194,7 +214,8 @@ export function normalizeSearchJob(value: unknown): PortalResult {
     url: asString(job.applyUrl) ?? asString(job.detailUrl),
     detailUrl: asString(job.detailUrl),
     workType: asString(job.workType),
-    remote: asBoolean(job.remote),
+    // The board sends `remote: false` even when the posting states no arrangement.
+    remote: job.workType ? asBoolean(job.remote) : null,
     aiSkills: asBoolean(job.aiSkills),
     postingTextAvailable: asBoolean(job.postingTextAvailable),
     summary: asString(job.summary),

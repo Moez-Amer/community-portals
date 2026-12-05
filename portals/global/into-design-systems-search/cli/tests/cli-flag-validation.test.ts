@@ -26,15 +26,13 @@ test("rejects a detail input that is not a board slug or detail URL", async () =
   expect(JSON.parse(result.stderr).error).toContain("detail requires")
 })
 
-test("rejects a --before value the board would silently read as no results", async () => {
+test("rejects a --before value that is not a date", async () => {
   const result = await run(["search", "--before", "last-tuesday"])
   expect(result.code).toBe(1)
   expect(JSON.parse(result.stderr).error).toContain("ISO date")
 })
 
 test("rejects a date that is shaped right but is not a real day", async () => {
-  // The board accepts it and silently returns the entire board, which is
-  // indistinguishable from a filter that worked.
   const result = await run(["search", "--before", "2026-13-45"])
   expect(result.code).toBe(1)
   expect(JSON.parse(result.stderr).error).toContain("real ISO date")

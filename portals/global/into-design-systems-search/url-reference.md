@@ -24,16 +24,17 @@ convention every shipped portal CLI in `ai-job-search` uses.
 | CLI command | MCP tool | Request | Result |
 | --- | --- | --- | --- |
 | `search` | `search_jobs` | `query`, `country`, `workType`, `postedAfter`, `postedBefore`, `limit` | Normalised portal results: `id`, `title`, `company`, `location`, `date`, `url`, plus source metadata |
-| `detail` | `get_job` | `slug` | Full posting object; JSON is preserved and plain text is formatted for review |
+| `detail` | `get_job` | `slug` | The posting's own fields: those of `search` plus `employmentType`, `salary`, `responsibilities`, `requirements`, `aiRequirements`, `listingExpires`. The board's notes to AI agents (`sourceRule`, `aiRequirementsNote` and similar) are left out |
 
 `search_jobs` returns a text-content block containing JSON with `total`,
 `returned`, `truncated`, `truncatedNote`, and `jobs`. Search fields observed
 live: `title`, `company`, `city`, `country`, `remote`, `workType`, `aiSkills`,
 `postingTextAvailable`, `posted`, `applyUrl`, `detailUrl`, `slug`, and
 `summary`. Only map a missing value to `null`; never infer it from another
-field. The single exception is `url`, which is `applyUrl` and falls back to
+field. The exception is `url`, which is `applyUrl` and falls back to
 `detailUrl` when the posting carries no apply link, so every result has
-somewhere to go. `detailUrl` is also reported on its own, so the two are always
+somewhere to go. `remote` is kept only when `workType` is stated, because the
+server sends `false` for postings that say nothing. `detailUrl` is also reported on its own, so the two are always
 distinguishable.
 
 `workType` already restricts results to postings that state an arrangement, so
@@ -44,8 +45,8 @@ the adapter does not also send `remote: true` — measured live, `workType` alon
 
 The board holds some listings without the posting text. Those carry no
 `aiSkills` value, no `slug`, and no `detailUrl`, so `get_job` cannot read them.
-They are roughly 30% of the board (72 of 240 open roles when last measured), and
-they are **kept**, not dropped: `title`, `company`, `city`, `country`, `posted`,
+Their number varies (72 of 240 open roles in September 2026, none of 206 on
+2026-12-04), and they are **kept**, not dropped: `title`, `company`, `city`, `country`, `posted`,
 and `applyUrl` are all present, which is everything `/scrape` needs to rank,
 deduplicate, and track a lead.
 
@@ -116,10 +117,11 @@ like an empty board. The adapter refuses that pairing.
   skill; listings without posting text are unknown, not false.
 - `listingExpires` from `get_job` is board expiry metadata computed 60 days
   after posting, not an employer deadline.
-- A truncated search is narrowed with `--jobage` and `--before`; there is no
-  offset page, so `meta.page` is always `1`.
+- There is no offset page, so `meta.page` is always `1`. The server returns up to
+  300 roles per call, which covers the board today.
 - Requests time out at 20s. Transient `429` and `5xx` responses are retried
-  three times with exponential backoff and jitter. Network failures and other
+  three times with exponential backoff and jitter, or after the server's
+  `Retry-After`, capped at 10s. Network failures and other
   HTTP errors fail immediately, so one source cannot stall a multi-portal
   search. That is fewer retries than the portal contract's ~6: for an
   interactive job search, failing fast beats making the user wait.

@@ -17,22 +17,20 @@ USAGE
 
 SEARCH FLAGS
   --query, -q <text>       Free-text title, company, or summary query.
-  --country, -l <text>     Country or region from the posting, e.g. Germany, EMEA, USA.
+  --country, --location, -l <text>
+                           Country or region from the posting, e.g. Germany, EMEA, USA.
   --remote <mode>          remote | hybrid | onsite; only explicitly stated work types.
   --jobage <days>          Posted within N whole days.
-  --before <YYYY-MM-DD>    Posted before this day, exclusive. Pair with --jobage to
-                           walk the board in windows when a search comes back truncated.
-  --limit, -n <n>          1–100; default 20.
+  --before <YYYY-MM-DD>    Posted before this day, exclusive.
+  --limit, -n <n>          1–300; default 20. 300 covers the board today.
   --format <fmt>           json (default) | table | plain.
 
 EXAMPLES
   bun run src/cli.ts search -q "design tokens" --jobage 14 --format table
   bun run src/cli.ts search -l Germany --remote hybrid --limit 50
-  bun run src/cli.ts search --jobage 30 --format table            # newest window
-  bun run src/cli.ts search --jobage 60 --before <oldest-date-seen> # the window before it
   bun run src/cli.ts detail <slug-from-search> --format plain
 
-The board has no offset paging: narrow a truncated search with --jobage and --before.
+The board has no offset paging: raise --limit when a search comes back truncated.
 This is a read-only client for https://jobs.intodesignsystems.com/mcp. It never applies for a role.
 `
 
@@ -49,7 +47,7 @@ function fail(message: string): never {
 
 function parseFlags(argv: string[]): Flags {
   const flags: Flags = { _: [] }
-  const aliases: Record<string, string> = { q: "query", l: "country", n: "limit" }
+  const aliases: Record<string, string> = { q: "query", l: "country", location: "country", n: "limit" }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (!arg.startsWith("-")) {
@@ -59,7 +57,7 @@ function parseFlags(argv: string[]): Flags {
     const name = arg.replace(/^-+/, "")
     const key = aliases[name] ?? name
     const value = argv[index + 1]
-    if (!value || value.startsWith("-")) {
+    if (!value?.trim() || value.startsWith("-")) {
       // Recorded as a bare flag. Only --help/-h may legitimately be bare; every
       // other flag is checked below, so `--query` alone cannot quietly become an
       // unfiltered search that still exits 0.
@@ -140,7 +138,7 @@ function searchOpts(flags: Flags): SearchOpts {
   }
 
   const limit = numberFlag(flags, "limit", 20)!
-  if (limit > 100) fail("--limit cannot exceed 100")
+  if (limit > 300) fail("--limit cannot exceed 300")
 
   return {
     query: stringFlag(flags, "query"),
@@ -182,9 +180,12 @@ async function main(): Promise<number> {
   }
 }
 
+// Not process.exit(): it can cut piped output off at 64 KB.
 main()
-  .then((code) => process.exit(code))
+  .then((code) => {
+    process.exitCode = code
+  })
   .catch((error) => {
     writeError(error)
-    process.exit(1)
+    process.exitCode = 1
   })

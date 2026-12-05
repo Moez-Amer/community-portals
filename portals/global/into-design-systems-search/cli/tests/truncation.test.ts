@@ -46,7 +46,7 @@ describe("truncation is visible in every format", () => {
 
     test(`${format} output says nothing when the search is complete`, async () => {
       const out = await run(format, { total: 1, truncated: false, jobs: [JOB] })
-      expect(out).not.toContain("match. Narrow")
+      expect(out).not.toContain("match. Raise")
     })
   }
 
@@ -60,6 +60,10 @@ describe("truncation is visible in every format", () => {
     const out = await run("json", { total: 209, truncated: true, truncatedNote: note, jobs: [JOB] })
     const parsed = JSON.parse(out)
     expect(parsed.meta.truncatedNote).toBe(note)
-    expect(out).not.toContain("roles match. Narrow with")
+    expect(out).not.toContain("roles match. Raise")
   })
+})
+
+test("a reply without a jobs list is an error, not an empty board", async () => {
+  await expect(run("json", { unexpected: 1 })).rejects.toThrow(/no jobs list/)
 })

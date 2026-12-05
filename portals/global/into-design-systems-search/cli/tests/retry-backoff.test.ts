@@ -61,4 +61,20 @@ describe("MCP retry/backoff", () => {
     await expect(callTool("search_jobs", { limit: 1 })).rejects.toThrow(/Could not reach/)
     expect(state.calls).toBe(1)
   })
+
+  test("retries a 503 whose body cannot be read", async () => {
+    instantTimers()
+    const broken = new ReadableStream({ start: (controller) => controller.error(new Error("reset")) })
+    const state = stubFetch([() => new Response(broken, { status: 503 }), () => success({ jobs: [] })])
+
+    await expect(callTool("search_jobs")).resolves.toEqual({ jobs: [] })
+    expect(state.calls).toBe(2)
+  })
+
+  test("reports a timeout while reading the body as a network error", async () => {
+    const body = new ReadableStream({ start: (controller) => controller.error(new Error("timed out")) })
+    stubFetch([() => new Response(body)])
+
+    await expect(callTool("search_jobs")).rejects.toMatchObject({ code: "MCP_NETWORK_ERROR" })
+  })
 })

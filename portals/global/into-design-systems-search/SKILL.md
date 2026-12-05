@@ -39,7 +39,7 @@ bun run .agents/skills/into-design-systems-search/cli/src/cli.ts search \
 
 # Read one posting by slug or by its Into Design Systems detail URL.
 bun run .agents/skills/into-design-systems-search/cli/src/cli.ts detail \
-  gitlab-senior-product-designer-ai-dtkb4g --format plain
+  <slug-from-search> --format plain
 ```
 
 Query syntax: one case-insensitive substring matched against title, company and
@@ -51,12 +51,22 @@ the order a posting would write it, and use separate searches instead of `OR`.
 
 ## Access and terms
 
-The board publishes this MCP server as its documented interface for agents, free,
-keyless and read-only, and announces it on the board's own homepage. The adapter
-calls only that endpoint. It does not fetch, parse, or crawl any board page, so no
-`robots.txt` path is involved, and there is no scraping workaround to review. The
-listings themselves stay the property of Into Design Systems and the employers who
-post them; use them accordingly.
+Checked 2026-12-05. The adapter calls only the board's MCP endpoint and never
+fetches a board page.
+
+- `robots.txt` allows every path to every agent, and lists ClaudeBot, GPTBot and
+  other agents under "AI / answer-engine crawlers (explicitly welcomed)".
+- The [MCP page](https://jobs.intodesignsystems.com/mcp) invites agents to use the
+  endpoint: "Connect Claude or Cursor once and your agent works with the whole
+  board". It is free and needs no account.
+- The [imprint](https://jobs.intodesignsystems.com/imprint) reserves the content:
+  "All texts, images, and layouts on this website are protected by copyright. Any
+  use or reproduction requires prior written permission from the author."
+- The [terms](https://www.intodesignsystems.com/terms) ("Last updated: November
+  2025") cover tickets, recordings and event content. They say nothing about the
+  job board or automated access.
+
+Use the results for your own job search and do not republish them.
 
 ### Examples
 
@@ -74,36 +84,21 @@ bun run .agents/skills/into-design-systems-search/cli/src/cli.ts search -q staff
 bun run .agents/skills/into-design-systems-search/cli/src/cli.ts detail <slug-from-search> --format plain
 ```
 
-Walking past the 100-result cap takes consecutive, touching windows. Each
-`--before` is the **oldest `date` the previous window returned**, so nothing
-falls between them; a round number picked by hand usually leaves a gap:
-
-```bash
-# 1. Newest window. Say its oldest result is dated 2026-10-02.
-bun run .agents/skills/into-design-systems-search/cli/src/cli.ts search --jobage 30 --format json
-
-# 2. Next window starts exactly where that one ended.
-bun run .agents/skills/into-design-systems-search/cli/src/cli.ts search --jobage 60 --before 2026-10-02 --format json
-```
-
-Repeat until a window comes back with `"truncated": false`.
-
 ## Flags
 
 | Flag | Meaning |
 | --- | --- |
 | `--query`, `-q` | Free text matched against title, company, and summary. |
-| `--country`, `-l` | One country or region, matched whole: `Germany`, `USA`, `EMEA`. |
+| `--country`, `--location`, `-l` | One country or region, matched whole: `Germany`, `USA`, `EMEA`. |
 | `--remote` | `remote`, `hybrid`, or `onsite`. Only postings that state one. |
 | `--jobage <days>` | Posted within N whole days (lower bound). |
 | `--before <YYYY-MM-DD>` | Posted before this day, exclusive (upper bound). |
-| `--limit`, `-n` | 1–100, default 20. |
+| `--limit`, `-n` | 1–300, default 20. `300` covers the board today. |
 | `--format` | `search`: `json` (default), `table`, `plain`. `detail`: `json` (default), `plain` — `table` is rejected. |
 
 **There is no `--page`.** The board has no offset paging, so `meta.page` is
-always `1`. A search that returns `"truncated": true` is narrowed by pairing
-`--jobage` with `--before` and walking backwards in date windows until each
-window comes back untruncated.
+always `1`. When a search returns `"truncated": true`, repeat it with
+`--limit 300`. If that is still truncated, narrow it with `--query` or `--country`.
 
 A missing work type means the posting says nothing about the arrangement. That
 is unknown, not a finding: never record such a role as onsite, and never drop it

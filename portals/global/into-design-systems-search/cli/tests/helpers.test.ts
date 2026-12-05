@@ -46,6 +46,11 @@ describe("search normalisation", () => {
     expect(job).toMatchObject({ id: "a-role", location: null, workType: null, remote: null, aiSkills: null })
   })
 
+  test("does not report an unstated arrangement as not remote", () => {
+    expect(normalizeSearchJob({ title: "Role", remote: false }).remote).toBeNull()
+    expect(normalizeSearchJob({ title: "Role", remote: false, workType: "hybrid" }).remote).toBe(false)
+  })
+
   test("keeps a listing the board holds without posting text", () => {
     // These carry no slug, so `detail` cannot read them — but title, company,
     // location, date and apply URL are all present and worth ranking.
@@ -110,7 +115,7 @@ describe("transport guards", () => {
     const now = Date.parse("2026-11-12T00:00:00Z")
     expect(retryAfterMs("2", now)).toBe(2000)
     expect(retryAfterMs(new Date(now + 5000).toUTCString(), now)).toBe(5000)
-    expect(retryAfterMs("99999", now)).toBe(30_000)
+    expect(retryAfterMs("99999", now)).toBe(10_000)
     for (const bad of [null, "", "soon", "-5", "0"]) expect(retryAfterMs(bad, now)).toBeNull()
   })
 })

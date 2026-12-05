@@ -1,4 +1,4 @@
-import { callTool, daysAgoIso, normalizeSearchJob, type PortalResult } from "../helpers.js"
+import { AdapterError, callTool, daysAgoIso, normalizeSearchJob, type PortalResult } from "../helpers.js"
 
 export interface SearchOpts {
   query?: string
@@ -54,7 +54,7 @@ export function table(rows: PortalResult[]): string {
 export function truncationNote(response: SearchResponse): string {
   if (!response.truncated) return ""
   const total = response.total === undefined ? "More roles" : `${response.total} roles`
-  return `\n${total} match. Narrow with --jobage and --before to walk the rest.`
+  return `\n${total} match. Raise --limit (up to 300), or narrow with --jobage and --before.`
 }
 
 function plain(rows: PortalResult[]): string {
@@ -82,12 +82,13 @@ function toolArgs(opts: SearchOpts): Record<string, unknown> {
 
 export async function runSearch(opts: SearchOpts): Promise<void> {
   const response = await callTool<SearchResponse>("search_jobs", toolArgs(opts))
+  if (!Array.isArray(response.jobs)) throw new AdapterError("MCP reply had no jobs list", "MCP_PROTOCOL_ERROR")
 
   // Keep every listing the board returns, including the ones held without
   // posting text: those have no slug, so `detail` cannot read them, but their
   // search fields are complete enough to rank and track. Drop only records
   // that are unusable — no title or nowhere to apply.
-  const results = (response.jobs ?? []).map(normalizeSearchJob).filter((job) => job.title && job.url)
+  const results = response.jobs.map(normalizeSearchJob).filter((job) => job.title && job.url)
   const withoutDetail = results.filter((job) => !job.id).length
 
   if (opts.format === "table") {
@@ -102,7 +103,7 @@ export async function runSearch(opts: SearchOpts): Promise<void> {
   const output = {
     meta: {
       count: results.length,
-      // The board has no offset paging; narrow with --jobage/--before instead.
+      // The board has no offset paging; raise --limit instead.
       page: 1,
       total: response.total ?? results.length,
       truncated: Boolean(response.truncated),
