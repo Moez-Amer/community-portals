@@ -138,7 +138,7 @@ const NAMED_ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', ap
 
 function decodeHtmlEntities(text: string): string {
   return text.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z]+));/g, (m, dec, hex, name) =>
-    dec ? numericEntity(parseInt(dec, 10)) : hex ? numericEntity(parseInt(hex, 16)) : (NAMED_ENTITIES[name] ?? m),
+    dec ? numericEntity(parseInt(dec, 10)) : hex ? numericEntity(parseInt(hex, 16)) : Object.hasOwn(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : m,
   )
 }
 
