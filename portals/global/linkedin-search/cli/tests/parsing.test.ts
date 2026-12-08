@@ -126,8 +126,8 @@ describe("parseJobDetail active-status detection", () => {
   });
 
   test("a top card with neither banner nor Apply control is likely-closed", () => {
-    // LinkedIn stopped rendering the closed banner to guests; the only
-    // remaining signal on a closed posting is the missing Apply control.
+    // LinkedIn does not always render the closed banner to guests; then the
+    // only remaining signal on a closed posting is the missing Apply control.
     const job = parseJobDetail(page("", "We are hiring!"), "2c");
     expect(job.applyState).toBe("likely-closed");
     expect(job.isActive).toBe(false);
