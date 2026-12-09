@@ -367,7 +367,7 @@ export function parseJobDetail(html: string, id: string): JobDetail {
   const descStart = html.search(/class="[^"]*\b(?:show-more-less-html__markup|description__text)\b/i)
   const topcard = descStart === -1 ? html : html.slice(0, descStart)
   // Closed guest pages checked 2026-11-18 showed no banner but had dropped the
-  // Apply button; posting 4426311357 was seen with the banner by 2026-12-05,
+  // Apply button; posting 4345841651 still showed the banner on 2026-12-08,
   // so the banner is not always shown. An open posting carries one of:
   //   onsite (Easy Apply): <button class="apply-button ..." data-tracking-control-name="public_jobs_apply-link-onsite">
   //   offsite (employer ATS): <button class="sign-up-modal__outlet ..." data-modal="job-details-topcard-apply-modal">

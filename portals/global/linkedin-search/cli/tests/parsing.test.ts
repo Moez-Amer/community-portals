@@ -90,7 +90,7 @@ describe("decodeHtmlEntities (via parseJobCards)", () => {
 describe("parseJobDetail active-status detection", () => {
   // Captured from a real closed guest posting (2026-08-09): the banner LinkedIn
   // actually renders inside the top card. Its class and its visible text are the
-  // only banner markers that occur in the wild.
+  // only banner markers in that captured page.
   const closedBanner = `
     <figure class="closed-job closed-job__flavor topcard__flavor-row">
       <span class="closed-job__icon closed-job__icon--error-pebble lazy-load"></span>
