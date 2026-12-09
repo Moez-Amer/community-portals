@@ -360,15 +360,16 @@ export function parseJobDetail(html: string, id: string): JobDetail {
   // these phrases, and a false CLOSED talks a user out of a live job.
   // Absence of the banner is absence of evidence, not proof the posting is
   // open - markup drift or a consent-walled response also renders no banner -
-  // so isActive: true means only "no closed banner found".
+  // so the Apply-control check below decides; isActive: true means "open" or
+  // "unknown".
   // Match the description class as a token anywhere in the class list, as
   // extractDivContent does: a class placed before it must not push the
   // boundary off and turn the whole page (description included) into topcard.
   const descStart = html.search(/class="[^"]*\b(?:show-more-less-html__markup|description__text)\b/i)
   const topcard = descStart === -1 ? html : html.slice(0, descStart)
-  // Guest pages verified 2026-11-18: a closed posting does not always render
-  // the banner, but it dropped the Apply button in every page checked. An open
-  // posting carries one of:
+  // Closed guest pages checked 2026-11-18 showed no banner but had dropped the
+  // Apply button; posting 4426311357 still showed the banner on 2026-12-05, so
+  // the banner is not always shown. An open posting carries one of:
   //   onsite (Easy Apply): <button class="apply-button ..." data-tracking-control-name="public_jobs_apply-link-onsite">
   //   offsite (employer ATS): <button class="sign-up-modal__outlet ..." data-modal="job-details-topcard-apply-modal">
   //     plus "public_jobs_apply-link-offsite_..." tracking names in the sign-in modal.
