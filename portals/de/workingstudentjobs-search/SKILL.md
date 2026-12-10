@@ -11,7 +11,7 @@ description: >
   Werkstudent Berlin, Werkstudent München, Werkstudent Hamburg, Praktikum, Praktikumsstelle,
   Pflichtpraktikum, Studentenjob, Stellen für Studenten, workingstudentjobs.
 context: fork
-enabled: true  # set to false to keep this portal installed but have /scrape skip it
+enabled: false  # robots.txt, read strictly, blocks the API calls this CLI makes for generic user-agents; see "robots.txt caveat" below before enabling
 allowed-tools: Bash(bun run .agents/skills/workingstudentjobs-search/cli/src/cli.ts *)
 ---
 
@@ -29,9 +29,12 @@ It uses the site's **free public Jobs API** (no key, zero runtime dependencies -
 for generic user-agents it disallows `/api/` and re-allows only the exact path `/api/v1/jobs$`;
 read strictly, that leaves the documented detail endpoint and any list URL with query parameters
 (which every call needs, including the `ref` the API asks for) outside the allow rule. Named AI
-agents (ClaudeBot, Claude-User, GPTBot and others) get `Allow: /`. The CLI relies on the terms and
-the API documentation here, not on robots.txt. This is the sanctioned access path: the terms (section 5) forbid automated
-scraping *except* through the API, so **the CLI never requests HTML pages** - only `/api/v1/` on
+agents (ClaudeBot, Claude-User, GPTBot and others) get `Allow: /`. **This portal therefore ships
+with `enabled: false`**, and `/scrape` covers the site through WebSearch until you enable it. Set
+`enabled: true` only if you accept relying on the terms and API documentation instead of a strict
+reading of robots.txt, or once the site allows `/api/v1/` for all user-agents.
+
+The API is the site's sanctioned access path: the terms (section 5) forbid automated scraping *except* through the API, so **the CLI never requests HTML pages** - only `/api/v1/` on
 `www.workingstudentjobs.de`, with any other host or path refused, redirects included. It sends
 `ref=ai-job-search` on every request, as the API asks, and identifies itself with its own
 user-agent. API conditions: link each job by its `url`; don't re-host the listings as a competing
