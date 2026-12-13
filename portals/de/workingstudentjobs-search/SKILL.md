@@ -31,8 +31,7 @@ read strictly, that leaves the documented detail endpoint and any list URL with 
 (which every call needs, including the `ref` the API asks for) outside the allow rule. Named AI
 agents (ClaudeBot, Claude-User, GPTBot and others) get `Allow: /`. **This portal therefore ships
 with `enabled: false`**, and `/scrape` covers the site through WebSearch until you enable it. Set
-`enabled: true` only if you accept relying on the terms and API documentation instead of a strict
-reading of robots.txt, or once the site allows `/api/v1/` for all user-agents.
+`enabled: true` only once the site allows `/api/v1/` for all user-agents.
 
 The API is the site's sanctioned access path: the terms (section 5) forbid automated scraping *except* through the API, so **the CLI never requests HTML pages** - only `/api/v1/` on
 `www.workingstudentjobs.de`, with any other host or path refused, redirects included. It sends

@@ -136,6 +136,14 @@ describe("search against a captured API response", () => {
       expect(res.stdout).not.toMatch(/[\u0000-\u0008\u001b]/);
     }
   });
+
+  test("table output links every job with its url (terms section 6)", async () => {
+    const res = await runWithFakeApi(["search", "--format", "table"], () => ({ status: 200, body: list }));
+    expect(res.exitCode).toBe(0);
+    const rows = res.stdout.split("\n").slice(2).filter((l) => l.trim());
+    expect(rows.length).toBe(list.data.length);
+    for (const row of rows) expect(row).toContain("https://www.workingstudentjobs.de/jobs/");
+  });
 });
 
 describe("detail against a captured API response", () => {

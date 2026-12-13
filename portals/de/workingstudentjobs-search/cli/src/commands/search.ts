@@ -75,10 +75,10 @@ function renderTable(cards: JobCard[]): string {
     const t = oneLine(s || "-")
     return (t.length > w ? t.slice(0, w - 1) + "…" : t).padEnd(w)
   }
-  const header = "ID".padEnd(37) + "TITLE".padEnd(46) + "COMPANY".padEnd(26) + "LOCATION".padEnd(22) + "MODE".padEnd(8) + "DE".padEnd(13) + "DATE"
+  const header = "ID".padEnd(37) + "TITLE".padEnd(46) + "COMPANY".padEnd(26) + "LOCATION".padEnd(22) + "MODE".padEnd(8) + "DE".padEnd(13) + "DATE".padEnd(11) + "URL"
   const rows = cards.map((c) =>
     c.id.padEnd(37) + cell(c.title, 45) + " " + cell(c.company, 25) + " " + cell(c.location, 21) + " " +
-    cell(c.workingMode, 7) + " " + cell(c.german, 12) + " " + (c.date ?? "-").slice(0, 10),
+    cell(c.workingMode, 7) + " " + cell(c.german, 12) + " " + (c.date ?? "-").slice(0, 10).padEnd(11) + oneLine(c.url),
   )
   return [header, "-".repeat(header.length), ...rows].join("\n")
 }

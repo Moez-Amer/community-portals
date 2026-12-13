@@ -33,7 +33,8 @@ SEARCH FLAGS
 DETAIL
   <id>   The "id" field (a UUID) from a search result. Returns the structured posting data
          (study fields and levels, hours per week, start, duration, German/English level, benefits).
-         The API carries no full description: read that on the job page ("url").
+         The API carries no full description. The job page ("url") is for the user to open in
+         a browser; do not fetch it.
 
 EXAMPLES
   bun run src/cli.ts search -q "data" --field tech -l berlin --jobage 14 --format table
