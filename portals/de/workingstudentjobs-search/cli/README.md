@@ -11,7 +11,7 @@ documented at https://www.workingstudentjobs.de/developers.
 The site's terms allow automated access only through this API, so the CLI never fetches HTML
 pages. It sends `ref=ai-job-search` on every request, as the API asks.
 
-**robots.txt:** the site allows `/api/v1/` for all user-agents (checked 2026-12-16), which
+**robots.txt:** the site's `User-agent: *` group allows `/api/v1/` (checked 2026-12-16), which
 covers every request the CLI makes. See `../url-reference.md` for the full rules.
 
 ## Installation
